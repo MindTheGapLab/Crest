@@ -1,14 +1,10 @@
-name: iOS Sideload Build (Unsigned IPA)
+name: Crest iOS Build
 
 on:
   workflow_dispatch:
 
-concurrency:
-  group: ios-sideload-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build-ipa:
+  build-ios:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -20,24 +16,18 @@ jobs:
       - name: Select Latest Xcode
         run: |
           XCODE_APP=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1)
-          if [ -z "$XCODE_APP" ]; then
-            echo "::error::No Xcode installation found on the runner image"
-            exit 1
-          fi
-          echo "Using $XCODE_APP"
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
-      - name: Generate Xcode Project (if project.yml exists)
+      - name: Generate Xcode Project
         run: |
           PROJECT_YML=$(find . -maxdepth 2 -name "project.yml" | head -n 1)
           if [ -n "$PROJECT_YML" ]; then
-            echo "Found $PROJECT_YML — generating Xcode project with XcodeGen..."
             brew list xcodegen &>/dev/null || brew install xcodegen
             xcodegen generate --spec "$PROJECT_YML"
           fi
 
-      - name: Build Arm64 Unsigned IPA
+      - name: Build Unsigned iOS IPA
         run: |
           set -euo pipefail
 
@@ -46,20 +36,31 @@ jobs:
 
           if [ -n "$WORKSPACE" ]; then
             TARGET_FLAG=(-workspace "$WORKSPACE")
-            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
-          elif [ -n "$PROJECT" ]; then
-            TARGET_FLAG=(-project "$PROJECT")
-            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
           else
-            echo "::error::No .xcworkspace or .xcodeproj found"
+            TARGET_FLAG=(-project "$PROJECT")
+          fi
+
+          SCHEMES=$(xcodebuild -list "${TARGET_FLAG[@]}" | awk '/Schemes:/{flag=1; next} /^$/{flag=0} flag {gsub(/^[ \t]+/, ""); print}')
+          IOS_SCHEME=""
+          while IFS= read -r s; do
+            [ -z "$s" ] && continue
+            if xcodebuild -showdestinations "${TARGET_FLAG[@]}" -scheme "$s" 2>/dev/null | grep -q "platform:iOS,"; then
+              IOS_SCHEME="$s"
+              break
+            fi
+          done <<< "$SCHEMES"
+
+          if [ -z "$IOS_SCHEME" ]; then
+            echo "::error::No iOS scheme found. Available schemes:"
+            echo "$SCHEMES"
             exit 1
           fi
 
-          echo "Building ${TARGET_FLAG[*]} | Scheme: $SCHEME"
+          echo "Building iOS scheme: $IOS_SCHEME"
 
           xcodebuild archive \
             "${TARGET_FLAG[@]}" \
-            -scheme "$SCHEME" \
+            -scheme "$IOS_SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/App.xcarchive \
@@ -70,11 +71,11 @@ jobs:
 
           mkdir -p build/Payload
           cp -r build/App.xcarchive/Products/Applications/*.app build/Payload/
-          (cd build && zip -qr "${SCHEME}-unsigned.ipa" Payload)
+          (cd build && zip -qr "${IOS_SCHEME// /-}-unsigned.ipa" Payload)
 
-      - name: Upload IPA Artifact
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: sideload-ipa
+          name: crest-ios-ipa
           path: build/*-unsigned.ipa
           retention-days: 14
