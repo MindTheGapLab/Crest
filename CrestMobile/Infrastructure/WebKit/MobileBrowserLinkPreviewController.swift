@@ -111,6 +111,7 @@ final class MobileBrowserLinkPreviewController: UIViewController, WKNavigationDe
         decisionHandler(.deny)
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     func webView(
         _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
@@ -119,4 +120,5 @@ final class MobileBrowserLinkPreviewController: UIViewController, WKNavigationDe
     ) {
         decisionHandler(.deny)
     }
+    #endif
 }
