@@ -239,12 +239,14 @@ final class TidyTabDescriptions {
     /// than that it declines this tab.
     @available(macOS 26, *)
     private static func isTemporary(_ error: any Error) -> Bool {
+        #if compiler(>=6.4)
         if #available(iOS 27, macOS 27, visionOS 27, *) {
             if case .rateLimited? = error as? LanguageModelError { return true }
             if case .timeout? = error as? LanguageModelError { return true }
             if case .assetsUnavailable? = error as? SystemLanguageModel.Error { return true }
             if case .concurrentRequests? = error as? LanguageModelSession.Error { return true }
         }
+        #endif
         switch error as? LanguageModelSession.GenerationError {
         case .rateLimited?, .concurrentRequests?, .assetsUnavailable?: return true
         default: return false
