@@ -1,8 +1,6 @@
 name: iOS Sideload Build (Unsigned IPA)
 
 on:
-  schedule:
-    - cron: '17 2 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -16,6 +14,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          submodules: recursive
 
       - name: Select Latest Xcode
         run: |
@@ -27,6 +27,15 @@ jobs:
           echo "Using $XCODE_APP"
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
+
+      - name: Generate Xcode Project (if project.yml exists)
+        run: |
+          PROJECT_YML=$(find . -maxdepth 2 -name "project.yml" | head -n 1)
+          if [ -n "$PROJECT_YML" ]; then
+            echo "Found $PROJECT_YML — generating Xcode project with XcodeGen..."
+            brew list xcodegen &>/dev/null || brew install xcodegen
+            xcodegen generate --spec "$PROJECT_YML"
+          fi
 
       - name: Build Arm64 Unsigned IPA
         run: |
