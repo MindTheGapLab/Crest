@@ -17,8 +17,9 @@ struct MobileBrowserControlPlacement: Equatable, Sendable {
         static let newTab = Rank(stepsBelowHighest: 1)
         static let pageActions = Rank(stepsBelowHighest: 2)
         static let privateBrowsing = Rank(stepsBelowHighest: 3)
-        static let library = Rank(stepsBelowHighest: 4)
-        static let settings = Rank(stepsBelowHighest: 5)
+        static let commonLists = Rank(stepsBelowHighest: 4)
+        static let downloads = Rank(stepsBelowHighest: 5)
+        static let settings = Rank(stepsBelowHighest: 6)
 
         let stepsBelowHighest: Int
 
@@ -154,6 +155,5 @@ extension ToolbarContent {
         #else
             self
         #endif
-        self
     }
 }
