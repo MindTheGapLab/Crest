@@ -1,0 +1,71 @@
+name: iOS Sideload Build (Unsigned IPA)
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-sideload-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Select Latest Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$XCODE_APP" ]; then
+            echo "::error::No Xcode installation found on the runner image"
+            exit 1
+          fi
+          echo "Using $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build Arm64 Unsigned IPA
+        run: |
+          set -euo pipefail
+
+          WORKSPACE=$(find . -maxdepth 2 -name "*.xcworkspace" ! -path "*/*.xcodeproj/*" | head -n 1)
+          PROJECT=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+
+          if [ -n "$WORKSPACE" ]; then
+            TARGET_FLAG=(-workspace "$WORKSPACE")
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
+          elif [ -n "$PROJECT" ]; then
+            TARGET_FLAG=(-project "$PROJECT")
+            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{getline; gsub(/^[ \t]+/, ""); print; exit}')
+          else
+            echo "::error::No .xcworkspace or .xcodeproj found"
+            exit 1
+          fi
+
+          echo "Building ${TARGET_FLAG[*]} | Scheme: $SCHEME"
+
+          xcodebuild archive \
+            "${TARGET_FLAG[@]}" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/App.xcarchive \
+            ARCHS=arm64 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p build/Payload
+          cp -r build/App.xcarchive/Products/Applications/*.app build/Payload/
+          (cd build && zip -qr "${SCHEME}-unsigned.ipa" Payload)
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sideload-ipa
+          path: build/*-unsigned.ipa
+          retention-days: 14
