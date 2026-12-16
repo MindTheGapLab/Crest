@@ -22,15 +22,16 @@ struct MobileBrowserControlPlacement: Equatable, Sendable {
 
         let stepsBelowHighest: Int
 
-            #if compiler(>=6.4)
+        #if compiler(>=6.4)
         @available(iOS 27.0, *)
         var visibilityPriority: ToolbarItemVisibilityPriority {
             (0..<stepsBelowHighest).reduce(.high) { priority, _ in
                 ToolbarItemVisibilityPriority(lowerThan: priority)
             }
-            #endif
 
         }
+        #endif
+
     }
 
     // MARK: - Static Variables
@@ -151,7 +152,8 @@ extension ToolbarContent {
             self
         }
         #else
-        self
+            self
         #endif
+        self
     }
 }
