@@ -1,81 +1,88 @@
-name: Crest iOS Build
+name: Crest iOS Sideload IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      strip_share_extension:
+        description: Remove CrestShareExtension.appex to simplify sideloading
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   build-ios:
-    runs-on: macos-15
-    timeout-minutes: 45
+    runs-on: xcode-27
+    timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
+          persist-credentials: false
 
-      - name: Select Latest Xcode
-        run: |
-          XCODE_APP=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1)
-          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
-          xcodebuild -version
+      - name: Verify Xcode
+        run: xcodebuild -version
 
-      - name: Generate Xcode Project
-        run: |
-          PROJECT_YML=$(find . -maxdepth 2 -name "project.yml" | head -n 1)
-          if [ -n "$PROJECT_YML" ]; then
-            brew list xcodegen &>/dev/null || brew install xcodegen
-            xcodegen generate --spec "$PROJECT_YML"
-          fi
+      - name: Prepare Apple build (mise + contracts + Crest.xcodeproj)
+        uses: ./.github/actions/prepare-apple-build
 
-      - name: Build Unsigned iOS IPA
+      - name: Export mise binary path for Xcode build phases
+        run: echo "CREST_MISE=$(command -v mise)" >> "$GITHUB_ENV"
+
+      - name: Fetch or compile iOS content filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run --skip-tools filter:fetch --runtime ios-arm64 >/dev/null
+
+      - name: Archive CrestMobile (unsigned arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
-          WORKSPACE=$(find . -maxdepth 2 -name "*.xcworkspace" ! -path "*/*.xcodeproj/*" | head -n 1)
-          PROJECT=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-
-          if [ -n "$WORKSPACE" ]; then
-            TARGET_FLAG=(-workspace "$WORKSPACE")
-          else
-            TARGET_FLAG=(-project "$PROJECT")
-          fi
-
-          SCHEMES=$(xcodebuild -list "${TARGET_FLAG[@]}" | awk '/Schemes:/{flag=1; next} /^$/{flag=0} flag {gsub(/^[ \t]+/, ""); print}')
-          IOS_SCHEME=""
-          while IFS= read -r s; do
-            [ -z "$s" ] && continue
-            if xcodebuild -showdestinations "${TARGET_FLAG[@]}" -scheme "$s" 2>/dev/null | grep -q "platform:iOS,"; then
-              IOS_SCHEME="$s"
-              break
-            fi
-          done <<< "$SCHEMES"
-
-          if [ -z "$IOS_SCHEME" ]; then
-            echo "::error::No iOS scheme found. Available schemes:"
-            echo "$SCHEMES"
-            exit 1
-          fi
-
-          echo "Building iOS scheme: $IOS_SCHEME"
+          OUT="$RUNNER_TEMP/crest-ios"
+          mkdir -p "$OUT"
 
           xcodebuild archive \
-            "${TARGET_FLAG[@]}" \
-            -scheme "$IOS_SCHEME" \
+            -project Crest.xcodeproj \
+            -scheme CrestMobile \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath build/App.xcarchive \
+            -archivePath "$OUT/Crest.xcarchive" \
+            -derivedDataPath "$OUT/DerivedData" \
             ARCHS=arm64 \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO
 
-          mkdir -p build/Payload
-          cp -r build/App.xcarchive/Products/Applications/*.app build/Payload/
-          (cd build && zip -qr "${IOS_SCHEME// /-}-unsigned.ipa" Payload)
+      - name: Package unsigned IPA
+        env:
+          STRIP_SHARE_EXTENSION: ${{ inputs.strip_share_extension }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/crest-ios"
+          APP="$OUT/Crest.xcarchive/Products/Applications/Crest.app"
 
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
+          test -d "$APP"
+          test -d "$APP/Frameworks/CrestCoreABI.framework"
+
+          mkdir -p "$OUT/Payload"
+          ditto "$APP" "$OUT/Payload/Crest.app"
+
+          if [[ "$STRIP_SHARE_EXTENSION" == "true" ]]; then
+            rm -rf "$OUT/Payload/Crest.app/PlugIns/CrestShareExtension.appex"
+          fi
+
+          (cd "$OUT" && zip -qry Crest-iOS-unsigned.ipa Payload)
+          ls -lh "$OUT/Crest-iOS-unsigned.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: crest-ios-ipa
-          path: build/*-unsigned.ipa
+          name: crest-ios-unsigned-ipa
+          path: ${{ runner.temp }}/crest-ios/Crest-iOS-unsigned.ipa
+          if-no-files-found: error
           retention-days: 14
