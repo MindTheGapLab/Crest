@@ -216,6 +216,7 @@ extension MobileBrowserPage: WKUIDelegate {
         answerMediaCapture(type, origin: origin, in: webView, decisionHandler: decisionHandler)
     }
 
+    #if compiler(>=6.4)
     @available(iOS 27.0, *)
     func webView(
         _ webView: WKWebView,
@@ -225,4 +226,6 @@ extension MobileBrowserPage: WKUIDelegate {
     ) {
         answerLocation(origin: origin, frame: frame, in: webView, decisionHandler: decisionHandler)
     }
+    #endif
+
 }
