@@ -20,7 +20,7 @@ struct MobileSpaceActionButtons: View {
         ToolbarItem(placement: placement) { privateBrowsingButton }
             .collapsing(at: .privateBrowsing)
         ToolbarItem(placement: placement) { libraryButton }
-            .collapsing(at: .library)
+            .collapsing(at: .commonLists)
         ToolbarItem(placement: placement) { settingsButton }
             .collapsing(at: .settings)
     }
