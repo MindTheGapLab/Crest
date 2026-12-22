@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// How the layout editor pictures a component as a piece of it starts down
-/// a sidebar: the tray's tile shows it beside the component across a bar,
-/// and a piece carried under the pointer shows it wherever it would land
-/// down a side or nowhere.
+/// a sidebar: the tray's tile shows it, and a piece carried under the
+/// pointer shows it wherever it would land down a side or nowhere.
 @MainActor
 struct BrowserLayoutComponentSamples {
     // MARK: - Static Variables
@@ -28,7 +27,7 @@ struct BrowserLayoutComponentSamples {
     static func columnPiece(of kind: LayoutPieceKind) -> LayoutPiece {
         LayoutPiece(
             id: UUID(uuid: UUID_NULL), kind: kind, units: max(1, kind.side?.standard ?? 1), grows: false, breadth: 0,
-            weight: 1, holds: nil, lead: 0)
+            weight: 1, holds: nil, lead: 0, startsLine: false, hidesTitle: false)
     }
 
     /// `piece` as a piece of its kind starts down a sidebar, holding what it
